@@ -501,6 +501,71 @@ it('includes ip_version in toArray output', function () {
     expect($array['options']['ip_version'])->toBe('ipv4');
 })->skipOnGitHubActions();
 
+it('builds ping command with deadline correctly on Linux', function () {
+    $checker = new Ping('example.com', deadlineInSeconds: 10);
+
+    $reflection = new ReflectionClass($checker);
+    $method = $reflection->getMethod('buildPingCommand');
+
+    $command = $method->invoke($checker);
+
+    if (PHP_OS_FAMILY !== 'Darwin') {
+        expect($command)->toContain('-w');
+        expect($command)->toContain('10');
+    } else {
+        expect($command)->not()->toContain('-w');
+    }
+    expect($command)->toContain('example.com');
+});
+
+it('does not include deadline option when not set', function () {
+    $checker = new Ping('example.com');
+
+    $reflection = new ReflectionClass($checker);
+    $method = $reflection->getMethod('buildPingCommand');
+
+    $command = $method->invoke($checker);
+
+    expect($command)->not()->toContain('-w');
+    expect($command)->toContain('example.com');
+});
+
+it('calculates process timeout using deadline when set', function () {
+    $checker = new Ping('example.com', deadlineInSeconds: 10);
+
+    $reflection = new ReflectionClass($checker);
+    $method = $reflection->getMethod('calculateProcessTimeout');
+
+    $timeout = $method->invoke($checker);
+
+    expect($timeout)->toBe(15); // deadline (10) + 5
+});
+
+it('calculates process timeout using default calculation when no deadline set', function () {
+    $checker = new Ping('example.com', timeoutInSeconds: 5, count: 5, intervalInSeconds: 1.0);
+
+    $reflection = new ReflectionClass($checker);
+    $method = $reflection->getMethod('calculateProcessTimeout');
+
+    $timeout = $method->invoke($checker);
+
+    // 5 * (5 + 1.0) = 30, ceil(30) + 5 = 35
+    expect($timeout)->toBe(35);
+});
+
+it('can use deadlineInSeconds setter method', function () {
+    $checker = new Ping('example.com');
+
+    $result = $checker->deadlineInSeconds(15);
+
+    expect($result)->toBeInstanceOf(Ping::class);
+
+    $reflection = new ReflectionClass($checker);
+    $property = $reflection->getProperty('deadlineInSeconds');
+
+    expect($property->getValue($checker))->toBe(15);
+});
+
 it('can create PingResult from toArray with ip_version', function () {
     $originalData = [
         'success' => true,

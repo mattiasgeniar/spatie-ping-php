@@ -18,6 +18,7 @@ class Ping
         protected int $ttl = 64,
         protected bool $showLostPackets = true,
         protected IpVersion $ipVersion = IpVersion::IPv4,
+        protected ?int $deadlineInSeconds = null,
     ) {}
 
     public function run(): PingResult
@@ -49,6 +50,10 @@ class Ping
 
     protected function calculateProcessTimeout(): int
     {
+        if ($this->deadlineInSeconds !== null) {
+            return $this->deadlineInSeconds + 5;
+        }
+
         $totalPingTime = $this->count * ($this->timeoutInSeconds + $this->intervalInSeconds);
 
         return (int) ceil($totalPingTime) + 5;
@@ -118,12 +123,20 @@ class Ping
         return $this;
     }
 
+    public function deadlineInSeconds(int $deadline): self
+    {
+        $this->deadlineInSeconds = $deadline;
+
+        return $this;
+    }
+
     protected function buildPingCommand(): array
     {
         return $this->startWithPingCommand()
             ->addIpVersionOption()
             ->addPacketCountOption()
             ->addTimeoutOption()
+            ->addOptionalDeadlineOption()
             ->addOptionalIntervalOption()
             ->addOptionalPacketSizeOption()
             ->addOptionalTtlOption()
@@ -179,6 +192,16 @@ class Ping
             $this->currentCommand[] = (string) $this->convertTimeoutToMilliseconds();
         } else {
             $this->currentCommand[] = (string) $this->timeoutInSeconds;
+        }
+
+        return $this;
+    }
+
+    protected function addOptionalDeadlineOption(): self
+    {
+        if ($this->deadlineInSeconds !== null && ! $this->isRunningOnMacOS()) {
+            $this->currentCommand[] = '-w';
+            $this->currentCommand[] = (string) $this->deadlineInSeconds;
         }
 
         return $this;
